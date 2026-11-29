@@ -6,4 +6,5 @@ pub struct Jar {
     pub spent_per_day: f32,
     pub total: f32,
     pub start_date: NaiveDate,
+    pub last_record_date: Option<NaiveDate>,
 }
