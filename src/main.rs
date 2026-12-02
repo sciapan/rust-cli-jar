@@ -5,7 +5,10 @@ use chrono::{Days, NaiveDate, Utc};
 use inquire::Confirm;
 use inquire::CustomType;
 use std::fs::File;
+use std::io;
+use std::io::Write;
 use std::path::Path;
+use std::time::Duration;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config_path = "config.json";
@@ -31,9 +34,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         jar = serde_json::from_reader(file)?;
     }
 
+    let mut session_total = 0.0;
+
     // first boot - ask once
     if jar.last_record_date.is_none() {
-        add_to_jar(&mut jar, None)?;
+        session_total += add_to_jar(&mut jar, None)?;
     } else {
         let last_record_date = jar.last_record_date.unwrap();
         let num_days = (current_date - last_record_date).num_days();
@@ -44,9 +49,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .checked_add_days(Days::new(day as u64))
                 .unwrap();
             if for_date == current_date {
-                add_to_jar(&mut jar, None)?;
+                session_total += add_to_jar(&mut jar, None)?;
             } else {
-                add_to_jar(&mut jar, Some(for_date))?;
+                session_total += add_to_jar(&mut jar, Some(for_date))?;
             }
         }
     }
@@ -55,13 +60,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let file = File::create(config_path)?;
     serde_json::to_writer_pretty(file, &jar)?;
 
+    if session_total != 0.0 {
+        show_animation(session_total > 0.0)?;
+    }
+
     Ok(())
 }
 
 pub fn add_to_jar(
     jar: &mut Jar,
     for_date: Option<NaiveDate>,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<f32, Box<dyn std::error::Error>> {
     let date_part = match for_date {
         None => String::from("today"),
         Some(date) => date.to_string(),
@@ -70,11 +79,31 @@ pub fn add_to_jar(
     let message = format!("Did you save {}?", date_part);
     let added_to_jar = Confirm::new(&message).with_default(false).prompt()?;
 
-    if added_to_jar {
-        jar.total += jar.spent_per_day;
+    let delta = if added_to_jar {
+        jar.spent_per_day
     } else {
-        jar.total -= jar.spent_per_day;
+        -jar.spent_per_day
+    };
+
+    jar.total += delta;
+
+    Ok(delta)
+}
+
+pub fn show_animation(is_added: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let mut out = io::stdout();
+    let mut frames = ["o  [ jar ]", "o [ jar ]", "o[ jar ]", "[ jar ]"];
+
+    if !is_added {
+        frames.reverse();
     }
 
+    for frame in frames {
+        write!(out, "\r{frame:<12}")?;
+        out.flush()?;
+        std::thread::sleep(Duration::from_millis(360));
+    }
+
+    writeln!(out)?;
     Ok(())
 }
