@@ -9,6 +9,7 @@ use std::io;
 use std::io::Write;
 use std::path::Path;
 use std::time::Duration;
+use rust_decimal::Decimal;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config_path = "config.json";
@@ -18,11 +19,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if !Path::new(config_path).exists() {
         let spent_per_day_input =
-            CustomType::<f32>::new("How much do you spend per day?").prompt()?;
+            CustomType::<Decimal>::new("How much do you spend per day?").prompt()?;
 
         jar = Jar {
             spent_per_day: spent_per_day_input,
-            total: 0.0,
+            total: Decimal::ZERO,
             start_date: current_date,
             last_record_date: None,
         };
@@ -34,7 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         jar = serde_json::from_reader(file)?;
     }
 
-    let mut session_total = 0.0;
+    let mut session_total = Decimal::ZERO;
 
     // first boot - ask once
     if jar.last_record_date.is_none() {
@@ -60,8 +61,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let file = File::create(config_path)?;
     serde_json::to_writer_pretty(file, &jar)?;
 
-    if session_total != 0.0 {
-        show_animation(session_total > 0.0)?;
+    if session_total != Decimal::ZERO {
+        show_animation(session_total > Decimal::ZERO)?;
     }
 
     Ok(())
@@ -70,7 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 pub fn add_to_jar(
     jar: &mut Jar,
     for_date: Option<NaiveDate>,
-) -> Result<f32, Box<dyn std::error::Error>> {
+) -> Result<Decimal, Box<dyn std::error::Error>> {
     let date_part = match for_date {
         None => String::from("today"),
         Some(date) => date.to_string(),
