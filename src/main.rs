@@ -48,7 +48,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     write_config_file(config_path, &jar)?;
 
     if session_total != Decimal::ZERO {
-        show_animation(session_total > Decimal::ZERO)?;
+        show_animation(session_total > Decimal::ZERO, jar.total)?;
     }
 
     Ok(())
@@ -77,21 +77,45 @@ fn add_to_jar(
     Ok(delta)
 }
 
-fn show_animation(is_added: bool) -> Result<(), Box<dyn std::error::Error>> {
-    let mut out = io::stdout();
-    let mut frames = ["o  [ jar ]", "o [ jar ]", "o[ jar ]", "[ jar ]"];
+fn show_animation(is_added: bool, total: Decimal) -> io::Result<()> {
+    use std::io::IsTerminal;
+    const WIDTH: usize = 45;
+    const HEIGHT: usize = 21;
+    const BALANCE_WIDTH: usize = 37;
+    const DEPOSIT: &str = include_str!("../assets/jar-animation/deposit.txt");
+    const WITHDRAWAL: &str = include_str!("../assets/jar-animation/withdrawal.txt");
+    const BALANCE: &str = include_str!("../assets/jar-animation/balance.txt");
 
-    if !is_added {
-        frames.reverse();
+    let amount = format!("Total {total}");
+    let final_frame = BALANCE.replace("{BALANCE}", &format!("{amount:^BALANCE_WIDTH$}"));
+    let frames = if is_added { DEPOSIT } else { WITHDRAWAL };
+    let mut out = io::stdout().lock();
+
+    if !out.is_terminal() {
+        return writeln!(out, "{}", final_frame.trim_matches('\n'));
     }
 
-    for frame in frames {
-        write!(out, "\r{frame:<12}")?;
+    let frames = frames.strip_suffix('\n').unwrap_or(frames);
+    let final_frame = final_frame.strip_suffix('\n').unwrap_or(&final_frame);
+    for (index, frame) in frames
+        .split("\n---FRAME---\n")
+        .chain(std::iter::once(final_frame))
+        .enumerate()
+    {
+        if index > 0 {
+            write!(out, "\x1b[{HEIGHT}A\r")?;
+        }
+
+        for row in frame.split('\n') {
+            writeln!(out, "{row:<WIDTH$}")?;
+        }
+
         out.flush()?;
-        std::thread::sleep(Duration::from_millis(360));
+        if frame != final_frame {
+            std::thread::sleep(Duration::from_millis(65));
+        }
     }
 
-    writeln!(out)?;
     Ok(())
 }
 
